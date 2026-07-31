@@ -18,12 +18,12 @@ This can be used with various LLM applications like ChatGPT, Claude MCP etc.
 
 ```
 .
-├── memory_agent.py       # Entry point: runs the chat/retrieval/ingestion loop
-├── prompts.py             # System prompt for the assistant
+├── memory_agent.py       # Entry point: runs the chat/retrieval/ingestion loop         # System prompt for the assistant
 └── src/
     ├── helper_func.py      # Chat, ingestion prompt, tag extraction, chunking
     ├── memory_graph.py      # Neo4j upsert logic (MemoryGraph class)
     └── weighted_retriever.py # Weighted vector search (WeightedMemoryRetriever class)
+    └── prompts.py 
 ```
 
 > Note: `memory_agent.py` and `weighted_retriever.py` import from `src.memory_graph` / `src.helper_func`, so make sure these files live under a `src/` package (with an `__init__.py`) relative to where you run the script.
