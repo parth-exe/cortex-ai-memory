@@ -29,16 +29,16 @@ class WeightedMemoryRetriever:
         with self.driver.session() as session:
             try:
                 session.run("""
-                CALL db.index.vector.createNodeIndex(
-                    'memory_embeddings', 'Memory', 'embedding', 384, 'cosine'
-                )
+                CREATE VECTOR INDEX memory_embeddings IF NOT EXISTS
+                FOR (m:Memory) ON (m.embedding)
+                OPTIONS {indexConfig: {
+                    `vector.dimensions`: 384,
+                    `vector.similarity_function`: 'cosine'
+                }}
                 """)
                 print("✅ Vector index 'memory_embeddings' verified or created.")
             except Exception as e:
-                if "already exists" in str(e):
-                    print("Vector index already exists.")
-                else:
-                    print("Index creation skipped:", e)
+                print("Index creation failed:", e)
 
     def search_weighted_memories(self, query_text, top_k=5):
         """
