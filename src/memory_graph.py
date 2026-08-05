@@ -14,6 +14,7 @@ class MemoryGraph:
             source: $source,
             created_at: datetime($created_at),
             last_accessed: datetime($last_accessed),
+            importance: $importance,
             stability: $stability,
             status: $status,
             tags: $tags,
