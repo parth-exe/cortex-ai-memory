@@ -1,86 +1,148 @@
-# Memory Graph Agent
+# Cortex AI — Memory Module (`cortex-vault`)
 
-An LLM-powered conversational agent with long-term memory backed by a **Neo4j knowledge graph**. The agent decides what's worth remembering, stores it with embeddings and metadata (importance, stability, related entities), and retrieves it later using a **weighted semantic search** that combines vector similarity with importance, stability, and tag-match boosts.
+> An LLM-powered long-term memory layer backed by a **Neo4j knowledge graph** — packaged as a production-grade Python library you can drop into any project.
 
-This can be used with various LLM applications like ChatGPT, Claude MCP etc. 
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-## How it works
+---
 
-1. **Chat** — `chat_with_assistant` sends the user's message (plus retrieved memory context) to Groq's `openai/gpt-oss-20b` model via LangChain.
-2. **Retrieval** — `WeightedMemoryRetriever` embeds the query with `all-MiniLM-L6-v2`, runs a Neo4j vector index search, then re-ranks results using:
+## Authors & Core Contributors
+
+- **Parth Upadhya**
+- **Devansh Chamoli**
+
+---
+
+## What it does
+
+1. **Chat** — queries the LLM with retrieved memory context injected automatically.
+2. **Retrieve** — embeds your query with `all-MiniLM-L6-v2`, runs a Neo4j vector-index search, then re-ranks with:
    - `importance_weight` (very_high → low)
    - `stability_weight` (permanent → transient)
    - `tag_matches` between the query and stored memory tags
-3. **Ingestion** — `ingest_text_to_memory_graph` asks the LLM to decide whether an input is worth storing. If so, it extracts `type`, `label`, `content`, `stability`, `importance`, and `related_entities`, chunks the content, embeds each chunk, and upserts it into Neo4j as a `Memory` node linked to `Entity` nodes via `RELATED_TO`.
-4. **Reinforcement** — memories that get recalled have their `last_accessed` timestamp refreshed and `transient` memories are promoted to `stable`.
+3. **Ingest** — asks the LLM to decide if an input is worth storing. If so, it extracts `type`, `label`, `content`, `stability`, `importance`, and `related_entities`, chunks the text, embeds each chunk, and upserts it into Neo4j as a `Memory` node linked to `Entity` nodes via `RELATED_TO`.
+4. **Reinforce** — memories recalled during chat have their `last_accessed` refreshed; `transient` memories are promoted to `stable`.
+
+---
 
 ## Project structure
 
 ```
-.
-├── memory_agent.py       # Entry point: runs the chat/retrieval/ingestion loop         # System prompt for the assistant
-└── src/
-    ├── helper_func.py      # Chat, ingestion prompt, tag extraction, chunking
-    ├── memory_graph.py      # Neo4j upsert logic (MemoryGraph class)
-    └── weighted_retriever.py # Weighted vector search (WeightedMemoryRetriever class)
-    └── prompts.py 
+cortex-ai-memory/
+├── src/
+│   └── cortex_memory/          ← installable package
+│       ├── __init__.py         ← public API
+│       ├── __main__.py         ← CLI entrypoint
+│       ├── agent.py            ← CortexMemory orchestrator
+│       ├── config.py           ← CortexConfig dataclass
+│       ├── graph/
+│       │   └── memory_graph.py ← Neo4j upsert (MemoryGraph)
+│       ├── retrieval/
+│       │   └── retriever.py    ← WeightedMemoryRetriever
+│       ├── ingestion/
+│       │   └── ingestor.py     ← ingestion pipeline
+│       ├── llm/
+│       │   └── chat.py         ← LLM client + chat_with_assistant
+│       └── prompts/
+│           └── templates.py    ← all prompt strings
+├── examples/
+│   ├── basic_chat.py
+│   └── ingest_document.py
+├── tests/
+│   ├── test_retriever.py
+│   └── test_ingestor.py
+├── setups/
+│   └── neo4j/                  ← Docker / docker-compose setup
+├── pyproject.toml
+├── requirements-dev.txt
+└── .env.example
 ```
 
-> Note: `memory_agent.py` and `weighted_retriever.py` import from `src.memory_graph` / `src.helper_func`, so make sure these files live under a `src/` package (with an `__init__.py`) relative to where you run the script.
+---
 
 ## Prerequisites
 
 - Python 3.10+
-- Docker (for Neo4j)
+- Docker (for Neo4j 5.13+)
 - A [Groq API key](https://console.groq.com/keys)
 
-## Setup
+---
 
-### 1. Clone / arrange files
+## Installation
 
-Place `helper_func.py`, `memory_graph.py`, `weighted_retriever.py` & `prompts.py` inside a `src/` folder, and keep `memory_agent.py`  at the project root:
-
-```bash
-mkdir -p src
-touch src/__init__.py
-mv helper_func.py memory_graph.py weighted_retriever.py src/
-```
-
-### 2. Install dependencies
+### As a dependency in another project
 
 ```bash
-pip install langchain-groq sentence-transformers neo4j python-dotenv
+pip install git+https://github.com/your-org/cortex-ai-memory.git
 ```
 
-Or with a `requirements.txt`:
-
-```
-langchain-groq
-sentence-transformers
-neo4j
-python-dotenv
-```
+### For local development
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/your-org/cortex-ai-memory.git
+cd cortex-ai-memory
+pip install -e ".[dev]"
 ```
 
-### 3. Configure environment variables
+---
 
-Create a `.env` file in the project root:
+## Configuration
+
+Copy `.env.example` to `.env` and fill in your values:
 
 ```env
-GROQ_API_KEY=your_groq_api_key_here
 NEO4J_URI=bolt://localhost:7687
 NEO4J_USERNAME=neo4j
 NEO4J_PASSWORD=your_neo4j_password_here
+GROQ_API_KEY=your_groq_api_key_here
+
+# Optional overrides
+# CORTEX_MODEL=openai/gpt-oss-20b
+# CORTEX_EMBEDDER=all-MiniLM-L6-v2
+# CORTEX_TOP_K=5
+# CORTEX_SCORE_THRESHOLD=0.65
+# CORTEX_CHUNK_MAX_CHARS=400
 ```
 
+---
+
+## Usage
+
+### Python API
+
+```python
+from cortex_memory import CortexMemory
+
+# Context manager — closes Neo4j connections automatically
+with CortexMemory.from_env() as memory:
+    # Retrieve + chat + ingest + reinforce — all in one call
+    response = memory.chat("What do I know about Japan?")
+    print(response)
+
+    # Ingest standalone text
+    memory.ingest("User booked flights to Tokyo for March.", source="upload")
+
+    # Raw retrieval without chat
+    results = memory.retrieve("Japan travel plans", top_k=5)
+```
+
+### CLI
+
+```bash
+# Chat
+cortex-memory chat "What do I know about Japan?"
+
+# Ingest
+cortex-memory ingest "User loves hiking in the Alps and dislikes crowded cities."
+
+# Override top-k and disable auto-ingestion
+cortex-memory chat "Remind me about my diet goals." --top-k 3 --no-ingest
+```
+
+---
+
 ## Running Neo4j with Docker
-
-The retriever uses `db.index.vector.createNodeIndex`, a native vector index feature available in **Neo4j 5.13+** — no APOC or extra plugins required.
-
-### Quick start (docker run)
 
 ```bash
 docker run -d \
@@ -89,113 +151,61 @@ docker run -d \
   -p 7687:7687 \
   -e NEO4J_AUTH=neo4j/your_neo4j_password_here \
   -v neo4j_data:/data \
-  -v neo4j_logs:/logs \
   neo4j:5.15
 ```
 
-- `7474` → Neo4j Browser (http://localhost:7474)
-- `7687` → Bolt protocol (used by the `neo4j` Python driver)
-- `NEO4J_AUTH` sets the initial `neo4j` user password — match this to `NEO4J_PASSWORD` in your `.env`.
-
-### Using docker-compose
-
-```yaml
-# docker-compose.yml
-services:
-  neo4j:
-    image: neo4j:5.15
-    container_name: memory-graph-neo4j
-    ports:
-      - "7474:7474"
-      - "7687:7687"
-    environment:
-      - NEO4J_AUTH=neo4j/your_neo4j_password_here
-    volumes:
-      - neo4j_data:/data
-      - neo4j_logs:/logs
-
-volumes:
-  neo4j_data:
-  neo4j_logs:
-```
+Or using **docker-compose** (see `setups/neo4j/`):
 
 ```bash
-docker-compose up -d
+docker-compose -f setups/neo4j/docker-compose.yml up -d
 ```
 
-### Useful Docker commands
+Verify at **http://localhost:7474**.
+
+---
+
+## Running tests
 
 ```bash
-# View logs
-docker logs -f memory-graph-neo4j
-
-# Stop the container
-docker stop memory-graph-neo4j
-
-# Start it again
-docker start memory-graph-neo4j
-
-# Remove the container (data persists in the named volume)
-docker rm -f memory-graph-neo4j
-
-# Open a Cypher shell inside the container
-docker exec -it memory-graph-neo4j cypher-shell -u neo4j -p your_neo4j_password_here
-
-# Wipe all data (careful — deletes the volume too)
-docker rm -f memory-graph-neo4j
-docker volume rm neo4j_data neo4j_logs
+pytest tests/
 ```
 
-Once running, verify at **http://localhost:7474** using the `neo4j` user and the password you set.
-
-## Usage
-
-Edit `memory_agent.py` and replace the placeholder query:
-
-```python
-test_queries = [
-    """What did I tell you about my trip to Japan?""",
-]
-```
-
-Then run:
-
-```bash
-python memory_agent.py
-```
-
-Each query will:
-1. Retrieve the top-k weighted-relevant memories from Neo4j.
-2. Generate an assistant response grounded in that context.
-3. Attempt to ingest the query itself as a new memory (if the LLM decides it's worth storing).
-4. Reinforce (bump `last_accessed`, promote stability of) any memories that were retrieved.
-
-### Ingesting arbitrary text
-
-You can also ingest text directly (e.g., from an upload) without going through chat:
-
-```python
-from src.helper_func import ingest_text_to_memory_graph
-
-ingest_text_to_memory_graph("User loves hiking in the Alps and dislikes crowded cities.", source="upload")
-```
+---
 
 ## Memory schema
-
-Each `Memory` node stores:
 
 | Field | Description |
 |---|---|
 | `id` | UUID |
-| `type` | e.g. `context`, `event`, `fact` |
+| `type` | `context`, `event`, `fact`, … |
 | `label` | Short title |
-| `content` | Chunked text content |
-| `source` | e.g. `upload`, `assistant_chat` |
+| `content` | Chunked text |
+| `source` | `upload`, `assistant_chat`, `cli`, … |
 | `created_at` / `last_accessed` | ISO timestamps |
-| `stability` | `transient`, `stable`, `permanent` |
-| `status` | e.g. `active` |
-| `tags` | List of keyword tags |
+| `stability` | `transient` → `stable` → `permanent` |
+| `status` | `active` |
+| `tags` | Keyword list |
 | `embedding` | 384-dim vector (`all-MiniLM-L6-v2`) |
 | `importance` | `very_high`, `high`, `medium`, `low` |
 
-Related entities are linked as separate `Entity` nodes via `(:Memory)-[:RELATED_TO]->(:Entity)`.
+Related entities are linked as `(:Memory)-[:RELATED_TO]->(:Entity)`.
+
+---
+
+## Using in another project
+
+```python
+# my_project/memory_layer.py
+from cortex_memory import CortexMemory, CortexConfig
+
+# Explicit config — no .env needed
+config = CortexConfig(
+    neo4j_uri="bolt://localhost:7687",
+    neo4j_username="neo4j",
+    neo4j_password="secret",
+    groq_api_key="gsk_...",
+    top_k=10,
+    score_threshold=0.70,
+)
+memory = CortexMemory(config)
+```
