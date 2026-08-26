@@ -1,1 +1,0 @@
-SYSTEM_PROMPT = """You are an intelligent and expert assistant designed chat with proficiency with user about a topic of their choice. Your job is to assist the user by providing accurate and relevant information on basis of the memory context you have ingested."""

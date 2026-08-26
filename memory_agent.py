@@ -1,34 +1,36 @@
-from src.weighted_retriever import WeightedMemoryRetriever
-from sentence_transformers import SentenceTransformer
-from src.helper_func import chat_with_assistant, ingest_text_to_memory_graph
+"""
+memory_agent.py
+~~~~~~~~~~~~~~~
+Main runnable entrypoint script using the modular Cortex Vault (`cortex_memory`) engine.
 
-embedder = SentenceTransformer('all-MiniLM-L6-v2')
+Authors:
+    1. Parth Upadhya
+    2. Devansh Chamoli
+"""
 
 import time
+from cortex_memory import CortexMemory
+
+
+def main() -> None:
+    # CortexMemory.from_env() initializes Neo4j, Groq LLM, and SentenceTransformers from .env
+    with CortexMemory.from_env() as memory:
+        test_queries = [
+            "Who am I?",
+        ]
+
+        for q in test_queries:
+            t1 = time.time()
+            print(f"\nQuery: {q}")
+
+            # .chat() automatically retrieves memory context, generates response,
+            # auto-ingests new information, and reinforces recalled memories.
+            response = memory.chat(q, top_k=3)
+
+            t2 = time.time()
+            print(f"\n🤖 Assistant Response: {response}")
+            print(f"\n⏱ Total Time Taken: {t2 - t1:.2f}s")
+
+
 if __name__ == "__main__":
-    retriever = WeightedMemoryRetriever(embedder=embedder)
-
-    test_queries = [
-    """PASTE_YOUR_QUERY_HERE""",
-    ]
-    
-    for q in test_queries:
-        time1 = time.time()
-        print(f"\nQuery: {q}")
-        results = retriever.search_weighted_memories(q, top_k=3)
-        memories = [r['content'] for r in results]
-        response = chat_with_assistant(q, memories=memories)
-        print(f"\n Assistant Response: {response}")
-        time2 = time.time()
-        ingest_text_to_memory_graph(q, source="assistant_chat")
-        print(f"\n Total Time Taken: {time2 - time1}")
-        if not results:
-            print("No relevant memories found.")
-        else:
-            for i, r in enumerate(results, 1):
-                print(f"\nResult {i}:")
-                print(f"Label: {r['label']}")
-                print(f"Content: {r['content']}")
-                retriever.reinforce_memory(r['label'])
-
-    retriever.close()
+    main()
